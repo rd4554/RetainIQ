@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>RetainIQ Demo</title>
+    <style>
+      body {
+        font-family: Segoe UI, Arial;
+        margin: 20px;
+      }
+      table {
+        border-collapse: collapse;
+      }
+      th,
+      td {
+        border: 1px solid #ddd;
+        padding: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>RetainIQ — Demo</h1>
+    <p>Basic UI to call backend endpoints.</p>
+    <button id="btnRfm">Load RFM (first 50)</button>
+    <div id="rfm"></div>
+
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <div style="margin-top:20px">
+      <button id="btnRfm">Load RFM (first 50)</button>
+      <button id="btnCharts">Load Charts</button>
+    </div>
+
+    <h2>RFM Table</h2>
+    <div id="rfm"></div>
+
+    <h2>RFM Distribution</h2>
+    <canvas id="rfmChart" width="800" height="300"></canvas>
+
+    <h2>Cohort Heatmap (counts)</h2>
+    <div id="cohort"></div>
+
+    <script>
+      async function fetchJson(path) {
+        const res = await fetch(path);
+        return res.json();
+      }
+
+      document.getElementById('btnRfm').addEventListener('click', async () => {
+        const data = await fetchJson('http://localhost:8000/rfm');
+        const rows = data.slice(0,50).map(r=>`<tr><td>${r.customer_id}</td><td>${r.recency}</td><td>${r.frequency}</td><td>${r.monetary}</td><td>${r.RFM_Score}</td></tr>`).join('');
+        document.getElementById('rfm').innerHTML = `<table><tr><th>customer_id</th><th>recency</th><th>frequency</th><th>monetary</th><th>RFM</th></tr>${rows}</table>`;
+      });
+
+      document.getElementById('btnCharts').addEventListener('click', async ()=>{
+        const rfm = await fetchJson('http://localhost:8000/rfm');
+        // simple histograms for R, F, M
+        const R = rfm.map(r=>r.R);
+        const F = rfm.map(r=>r.F);
+        const M = rfm.map(r=>r.M);
+
+        const counts = arr => {
+          const out = {1:0,2:0,3:0,4:0,5:0};
+          arr.forEach(v=> out[v] = (out[v] || 0) + 1);
+          return Object.values(out);
+        }
+
+        const ctx = document.getElementById('rfmChart').getContext('2d');
+        if(window._rfmChart) window._rfmChart.destroy();
+        window._rfmChart = new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels: ['1','2','3','4','5'],
+            datasets: [
+              {label:'Recency (higher=recent)', data: counts(R), backgroundColor:'rgba(75,192,192,0.5)'},
+              {label:'Frequency', data: counts(F), backgroundColor:'rgba(54,162,235,0.5)'},
+              {label:'Monetary', data: counts(M), backgroundColor:'rgba(255,205,86,0.5)'}
+            ]
+          },
+          options: {responsive:true, scales:{y:{beginAtZero:true}}}
+        });
+
+        // cohort heatmap
+        const cohort = await fetchJson('http://localhost:8000/cohort');
+        // cohort is a dict of dicts; convert to matrix
+        const rows = Object.keys(cohort).sort();
+        const colsSet = new Set();
+        rows.forEach(r=> Object.keys(cohort[r]).forEach(c=> colsSet.add(c)) );
+        const cols = Array.from(colsSet).sort();
+
+        let table = '<table><tr><th>cohort \ order</th>' + cols.map(c=>`<th>${c}</th>`).join('') + '</tr>';
+        rows.forEach(r=>{
+          table += `<tr><td><b>${r}</b></td>` + cols.map(c=>{
+            const v = cohort[r][c] || 0;
+            const max = 1000; // rough scale
+            const intensity = Math.min(1, v / max);
+            const color = `rgba(255,0,0,${intensity})`;
+            return `<td style="background:${color}">${v}</td>`;
+          }).join('') + '</tr>';
+        });
+        table += '</table>';
+        document.getElementById('cohort').innerHTML = table;
+      });
+    </script>
+  </body>
+</html>

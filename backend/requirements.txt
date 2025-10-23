@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+pandas
+scikit-learn
+sqlalchemy
+pydantic
+python-dateutil
+shap
+pytest
+joblib
